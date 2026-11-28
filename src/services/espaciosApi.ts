@@ -71,18 +71,31 @@ async function esperarMutacion(response: Response): Promise<void> {
   });
 }
 
-export async function cancelarReserva(id: number): Promise<void> {
-  const response = await fetchConAuth(`${API_BASE_URL}/reservas/${id}`, { method: "DELETE" });
+/**
+ * `Idempotency-Key` del BFF: una clave por acción del usuario. El 401 de `fetchConAuth` reintenta
+ * con los mismos headers, así que la clave se reutiliza; un nuevo envío del usuario genera otra.
+ */
+export async function cancelarReserva(
+  id: number,
+  idempotencyKey: string = crypto.randomUUID(),
+): Promise<void> {
+  const response = await fetchConAuth(`${API_BASE_URL}/reservas/${id}`, {
+    method: "DELETE",
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
   if (!response.ok) {
     throw new Error(`Error al cancelar reserva: HTTP ${response.status}`);
   }
   await esperarMutacion(response);
 }
 
-export async function crearReserva(datos: CrearReservaPayload): Promise<void> {
+export async function crearReserva(
+  datos: CrearReservaPayload,
+  idempotencyKey: string = crypto.randomUUID(),
+): Promise<void> {
   const response = await fetchConAuth(`${API_BASE_URL}/reservas/`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(datos),
   });
 

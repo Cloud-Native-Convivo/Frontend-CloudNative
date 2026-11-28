@@ -71,6 +71,24 @@ async function esperarMutacion(response: Response): Promise<void> {
   });
 }
 
+// Pausa antes del único reintento: cubre cortes de red breves (cambio de wifi, reconexión móvil).
+const REINTENTO_RED_MS = 500;
+
+/**
+ * Reintenta una vez si el fetch rechaza sin respuesta HTTP (`TypeError`). Reenvía el mismo `init`,
+ * y por tanto la misma `Idempotency-Key` y body, así que el BFF deduplica si la primera sí llegó.
+ * Cualquier respuesta HTTP (incluso 4xx/5xx) se devuelve tal cual; solo aplica a las mutaciones.
+ */
+async function fetchMutacion(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchConAuth(input, init);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, REINTENTO_RED_MS));
+    return fetchConAuth(input, init);
+  }
+}
+
 /**
  * `Idempotency-Key` del BFF: una clave por acción del usuario. El 401 de `fetchConAuth` reintenta
  * con los mismos headers, así que la clave se reutiliza; un nuevo envío del usuario genera otra.
@@ -79,7 +97,7 @@ export async function cancelarReserva(
   id: number,
   idempotencyKey: string = crypto.randomUUID(),
 ): Promise<void> {
-  const response = await fetchConAuth(`${API_BASE_URL}/reservas/${id}`, {
+  const response = await fetchMutacion(`${API_BASE_URL}/reservas/${id}`, {
     method: "DELETE",
     headers: { "Idempotency-Key": idempotencyKey },
   });
@@ -93,9 +111,12 @@ export async function crearReserva(
   datos: CrearReservaPayload,
   idempotencyKey: string = crypto.randomUUID(),
 ): Promise<void> {
-  const response = await fetchConAuth(`${API_BASE_URL}/reservas/`, {
+  const response = await fetchMutacion(`${API_BASE_URL}/reservas/`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
     body: JSON.stringify(datos),
   });
 

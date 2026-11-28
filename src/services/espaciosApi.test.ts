@@ -21,7 +21,10 @@ describe("cancelarReserva", () => {
 
     expect(tokenManager.fetchConAuth).toHaveBeenCalledWith(
       expect.stringMatching(/\/espacios-comunes\/reservas\/7$/),
-      { method: "DELETE", headers: { "Idempotency-Key": expect.stringMatching(REGEX_CLAVE) } },
+      {
+        method: "DELETE",
+        headers: { "Idempotency-Key": expect.stringMatching(REGEX_CLAVE) },
+      },
     );
     expect(poll).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/v1\/espacios-comunes\/jobs\/t1$/),
@@ -134,5 +137,61 @@ describe("Idempotency-Key en mutaciones asíncronas", () => {
     await listarMisReservas();
 
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has("Idempotency-Key")).toBe(false);
+  });
+
+  describe("reintento ante error de red", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("error de red y luego éxito: 2 llamadas, misma clave y body", async () => {
+      fetchMock
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+      const promesa = crearReserva(payload);
+      await vi.runAllTimersAsync();
+      await promesa;
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(claveDe(1)).toBe(claveDe(0));
+      expect(claveDe(0)).toMatch(REGEX_CLAVE);
+      expect(fetchMock.mock.calls[1][1]?.body).toBe(fetchMock.mock.calls[0][1]?.body);
+    });
+
+    it("dos errores de red: propaga tras 2 llamadas", async () => {
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+      const promesa = cancelarReserva(7);
+      const resultado = expect(promesa).rejects.toThrow("Failed to fetch");
+      await vi.runAllTimersAsync();
+      await resultado;
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(claveDe(1)).toBe(claveDe(0));
+    });
+
+    it("HTTP 503: no reintenta", async () => {
+      fetchMock.mockResolvedValue(new Response("caído", { status: 503 }));
+
+      await expect(crearReserva(payload)).rejects.toThrow("HTTP 503");
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("AbortError: no reintenta", async () => {
+      fetchMock.mockRejectedValue(new DOMException("abortado", "AbortError"));
+
+      await expect(crearReserva(payload)).rejects.toThrow("abortado");
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("los GET no se reintentan ante error de red", async () => {
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+      await expect(listarMisReservas()).rejects.toThrow("Failed to fetch");
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

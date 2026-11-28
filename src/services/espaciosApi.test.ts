@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as tokenManager from "../auth/tokenManager";
 import * as jobPolling from "../lib/jobPolling";
-import { cancelarReserva } from "./espaciosApi";
+import { guardarTokens } from "../auth/tokenManager";
+import { cancelarReserva, crearReserva, listarMisReservas } from "./espaciosApi";
+
+const REGEX_CLAVE = /^[A-Za-z0-9_\-.:]{1,128}$/;
 
 describe("cancelarReserva", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -18,7 +21,7 @@ describe("cancelarReserva", () => {
 
     expect(tokenManager.fetchConAuth).toHaveBeenCalledWith(
       expect.stringMatching(/\/espacios-comunes\/reservas\/7$/),
-      { method: "DELETE" },
+      { method: "DELETE", headers: { "Idempotency-Key": expect.stringMatching(REGEX_CLAVE) } },
     );
     expect(poll).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/v1\/espacios-comunes\/jobs\/t1$/),
@@ -35,5 +38,101 @@ describe("cancelarReserva", () => {
     vi.spyOn(jobPolling, "pollJobStatus").mockRejectedValue(new Error("Reserva no encontrada"));
 
     await expect(cancelarReserva(7)).rejects.toThrow("Reserva no encontrada");
+  });
+});
+
+describe("Idempotency-Key en mutaciones asíncronas", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const payload = {
+    espacio_id: 1,
+    fecha_inicio: "2026-12-01T10:00",
+    fecha_fin: "2026-12-01T11:00",
+  };
+  const accepted = () =>
+    new Response(JSON.stringify({ status_url: "/api/v1/espacios-comunes/jobs/t1" }), {
+      status: 202,
+    });
+  const completado = () =>
+    new Response(JSON.stringify({ ticket_id: "t1", estado: "COMPLETADO", resultado: {} }));
+  const claveDe = (llamada: number) =>
+    new Headers(fetchMock.mock.calls[llamada][1]?.headers).get("Idempotency-Key");
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("crearReserva y cancelarReserva envían una clave con formato válido", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).includes("/jobs/") ? completado() : accepted(),
+    );
+
+    await crearReserva(payload);
+    await cancelarReserva(7);
+
+    const claves = fetchMock.mock.calls
+      .filter(([, init]) => init?.method !== "GET")
+      .map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
+    expect(claves).toHaveLength(2);
+    for (const clave of claves) expect(clave).toMatch(REGEX_CLAVE);
+  });
+
+  it("dos acciones distintas usan claves distintas", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).includes("/jobs/") ? completado() : accepted(),
+    );
+
+    await crearReserva(payload);
+    await crearReserva(payload);
+
+    const claves = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
+    expect(claves[0]).not.toBe(claves[1]);
+  });
+
+  it("el reintento tras 401 reutiliza la misma clave", async () => {
+    vi.stubEnv("VITE_COGNITO_CLIENT_ID", "client-test");
+    vi.stubEnv("VITE_COGNITO_DOMAIN", "convivo.auth.us-east-1.amazoncognito.com");
+    vi.stubEnv("VITE_COGNITO_REDIRECT_URI", "http://localhost:5173/auth/callback");
+    const jwt = (exp: number) => {
+      const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "");
+      return `${b64({ alg: "RS256" })}.${b64({ exp })}.firma`;
+    };
+    const vigente = () => jwt(Math.floor(Date.now() / 1000) + 3600);
+    guardarTokens({ access_token: vigente(), refresh_token: "refresh" });
+    fetchMock
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: vigente() })))
+      .mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(completado());
+
+    await crearReserva(payload);
+
+    expect(claveDe(0)).toMatch(REGEX_CLAVE);
+    expect(claveDe(2)).toBe(claveDe(0));
+  });
+
+  it("una clave explícita se respeta (reintento manual de la misma acción)", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).includes("/jobs/") ? completado() : accepted(),
+    );
+
+    await crearReserva(payload, "clave-fija:1");
+
+    expect(claveDe(0)).toBe("clave-fija:1");
+  });
+
+  it("los GET no envían Idempotency-Key", async () => {
+    fetchMock.mockResolvedValue(new Response("[]"));
+
+    await listarMisReservas();
+
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has("Idempotency-Key")).toBe(false);
   });
 });

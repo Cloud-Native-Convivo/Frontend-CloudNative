@@ -40,7 +40,7 @@ describe("CompletarRegistro Onboarding Page", () => {
 
   it("muestra campos de condominio y unidad cuando se accede con tokens pendientes", async () => {
     vi.spyOn(condominiosApi, "obtenerCondominios").mockResolvedValueOnce([
-      { id: "1", nombre: "Condominio Los Andes" },
+      { id: "1", nombre: "Condominio Los Andes", tipo: "A" },
     ]);
 
     renderPagina();
@@ -50,6 +50,9 @@ describe("CompletarRegistro Onboarding Page", () => {
     });
 
     expect(screen.getByLabelText(/condominio/i)).toBeInTheDocument();
+    // Sin condominio elegido no hay torre ni piso que adivinar.
+    expect(screen.queryByLabelText(/torre/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/condominio/i), { target: { value: "1" } });
     expect(screen.getByLabelText(/torre/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/piso/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/número de unidad/i)).toBeInTheDocument();
@@ -91,10 +94,14 @@ describe("CompletarRegistro Onboarding Page", () => {
 
   it("al elegir condominio solicita asignación sin habilitar acceso comunitario", async () => {
     vi.spyOn(condominiosApi, "obtenerCondominios").mockResolvedValueOnce([
-      { id: "42", nombre: "Condominio Valparaíso" },
+      { id: "42", nombre: "Condominio Valparaíso", tipo: "A" },
     ]);
-    const spyCompletarSesion = vi.spyOn(sesionModule, "completarSesion").mockImplementation(() => {});
-    const solicitar = vi.spyOn(condominiosApi, "solicitarAsignacion").mockResolvedValue({ estado: "pendiente" });
+    const spyCompletarSesion = vi
+      .spyOn(sesionModule, "completarSesion")
+      .mockImplementation(() => {});
+    const solicitar = vi
+      .spyOn(condominiosApi, "solicitarAsignacion")
+      .mockResolvedValue({ estado: "pendiente" });
 
     renderPagina();
 
@@ -109,9 +116,91 @@ describe("CompletarRegistro Onboarding Page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /guardar y continuar/i }));
 
-    await waitFor(() => expect(solicitar).toHaveBeenCalledWith({ condominio_id: 42, unidad: "Torre B · Piso 5 · Unidad 504" }));
+    await waitFor(() =>
+      expect(solicitar).toHaveBeenCalledWith({
+        condominio_id: 42,
+        numero: "504",
+        piso: "5",
+        torre: "Torre B",
+      }),
+    );
     expect(spyCompletarSesion).not.toHaveBeenCalled();
     expect(await screen.findByText(/solicitud pendiente/i)).toBeInTheDocument();
+  });
+
+  it("en un condominio de casas (tipo B) pide solo el número de casa", async () => {
+    vi.spyOn(condominiosApi, "obtenerCondominios").mockResolvedValueOnce([
+      { id: "7", nombre: "Condominio Los Robles", tipo: "B" },
+    ]);
+    const solicitar = vi
+      .spyOn(condominiosApi, "solicitarAsignacion")
+      .mockResolvedValue({ estado: "pendiente" });
+
+    renderPagina();
+
+    await waitFor(() => {
+      expect(screen.getByText("Condominio Los Robles")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/condominio/i), { target: { value: "7" } });
+    expect(screen.queryByLabelText(/torre/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/piso/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/número de casa o sitio/i), { target: { value: "24" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /guardar y continuar/i }));
+
+    await waitFor(() => expect(solicitar).toHaveBeenCalledWith({ condominio_id: 7, numero: "24" }));
+  });
+
+  it("muestra junto al número el rechazo del servidor cuando la unidad no existe (422)", async () => {
+    vi.spyOn(condominiosApi, "obtenerCondominios").mockResolvedValueOnce([
+      { id: "7", nombre: "Condominio Los Robles", tipo: "B" },
+    ]);
+    vi.spyOn(condominiosApi, "solicitarAsignacion").mockRejectedValue(
+      new condominiosApi.UnidadRechazadaError("La unidad no existe en este condominio"),
+    );
+
+    renderPagina();
+
+    fireEvent.change(await screen.findByLabelText(/condominio/i), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText(/número de casa o sitio/i), { target: { value: "99" } });
+    fireEvent.click(screen.getByRole("button", { name: /guardar y continuar/i }));
+
+    expect(await screen.findByText("La unidad no existe en este condominio")).toBeInTheDocument();
+    expect(screen.getByLabelText(/número de casa o sitio/i)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.queryByText(/no pudimos enviar la solicitud/i)).not.toBeInTheDocument();
+  });
+
+  it("con 409 (ya aprobada) usa la asignación real y no la escrita en el formulario", async () => {
+    vi.spyOn(condominiosApi, "obtenerCondominios").mockResolvedValueOnce([
+      { id: "1", nombre: "Condominio Test", tipo: "A" },
+      { id: "7", nombre: "Condominio Los Robles", tipo: "B" },
+    ]);
+    vi.spyOn(condominiosApi, "solicitarAsignacion").mockResolvedValue({ estado: "aprobada" });
+    vi.spyOn(condominiosApi, "obtenerSolicitudPropia").mockResolvedValue({
+      condominio_id: 1,
+      unidad: "Torre A · Piso 3 · Unidad 120",
+      estado: "aprobada",
+    });
+    const completar = vi.spyOn(sesionModule, "completarSesion").mockImplementation(() => {});
+
+    renderPagina();
+
+    fireEvent.change(await screen.findByLabelText(/condominio/i), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText(/número de casa o sitio/i), { target: { value: "24" } });
+    fireEvent.click(screen.getByRole("button", { name: /guardar y continuar/i }));
+
+    await waitFor(() => expect(completar).toHaveBeenCalled());
+    expect(completar.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        condominioId: "1",
+        condominioNombre: "Condominio Test",
+        unidad: "Torre A · Piso 3 · Unidad 120",
+      }),
+    );
   });
 
   it("no consulta el catálogo si no hay sesión pendiente ni usuario activo", async () => {

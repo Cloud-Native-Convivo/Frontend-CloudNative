@@ -1,58 +1,70 @@
 import { useState, useEffect } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../hooks/useAuth";
-import { obtenerCondominios, solicitarAsignacion } from "../services/condominiosApi";
+import {
+  obtenerCondominios,
+  obtenerSolicitudPropia,
+  solicitarAsignacion,
+  UnidadRechazadaError,
+} from "../services/condominiosApi";
 import { completarSesion } from "../auth/sesion";
 import type { CognitoTokens } from "../auth/cognitoAuth";
 import type { CondominioItem, User } from "../types";
-import { inputClass } from "../components/registro/types";
+import {
+  componerUnidad,
+  datosSolicitud,
+  inputClass,
+  validateUnit,
+  type StepUnitForm,
+} from "../components/registro/types";
+import { CamposUnidad } from "../components/registro/StepComponents";
 
 interface PendingAuth {
   tokens: CognitoTokens;
   usuario: User;
 }
 
-function validarFormulario(
-  condominioId: string,
-  torre: string,
-  piso: string,
-  numero: string,
-): Record<string, string> {
-  const nuevosErrores: Record<string, string> = {};
-  if (!condominioId) nuevosErrores.condominioId = "Selecciona tu condominio.";
-  if (!torre) nuevosErrores.torre = "Selecciona una torre.";
-  if (!piso) nuevosErrores.piso = "Selecciona un piso.";
-  if (!numero.trim()) {
-    nuevosErrores.numero = "Ingresa el número de unidad.";
-  } else if (!/^[a-zA-Z0-9\s\-°]+$/.test(numero.trim())) {
-    nuevosErrores.numero = "El número contiene caracteres no permitidos.";
-  }
-  return nuevosErrores;
-}
-
 interface FormularioUnidadProps {
   condominios: CondominioItem[];
-  onSubmit: (unidad: string, condominioId: string, condominioNombre?: string) => void;
+  /** Devuelve el mensaje a mostrar junto al número si el servidor rechaza la unidad. */
+  onSubmit: (form: StepUnitForm, condominioNombre?: string) => Promise<string | undefined>;
 }
 
 function FormularioUnidad({ condominios, onSubmit }: FormularioUnidadProps) {
-  const [condominioId, setCondominioId] = useState("");
-  const [torre, setTorre] = useState("");
-  const [piso, setPiso] = useState("");
-  const [numero, setNumero] = useState("");
+  const [form, setForm] = useState<StepUnitForm>({
+    condominioId: "",
+    torre: "",
+    piso: "",
+    numero: "",
+  });
   const [errores, setErrores] = useState<Record<string, string>>({});
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const nuevosErrores = validarFormulario(condominioId, torre, piso, numero);
-    if (Object.keys(nuevosErrores).length > 0) {
-      setErrores(nuevosErrores);
-      return;
-    }
+  function handleCampo(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
+    const { name, value } = e.target;
+    setForm((f) => ({ ...f, [name]: value }));
+  }
 
-    const condoSeleccionado = condominios.find((c) => String(c.id) === String(condominioId));
-    const unidadCompuesta = `${torre} · Piso ${piso} · Unidad ${numero.trim()}`;
-    onSubmit(unidadCompuesta, condominioId, condoSeleccionado?.nombre);
+  function handleCondominio(e: React.ChangeEvent<HTMLSelectElement>) {
+    const tipo = condominios.find((c) => String(c.id) === e.target.value)?.tipo;
+    // Al cambiar de condominio, torre y piso del anterior ya no aplican.
+    setForm((f) => ({
+      ...f,
+      condominioId: e.target.value,
+      condominioTipo: tipo,
+      torre: "",
+      piso: "",
+    }));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const nuevosErrores = validateUnit(form);
+    setErrores(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) return;
+
+    const condoSeleccionado = condominios.find((c) => String(c.id) === form.condominioId);
+    const rechazo = await onSubmit(form, condoSeleccionado?.nombre);
+    if (rechazo) setErrores({ numero: rechazo });
   }
 
   return (
@@ -63,8 +75,9 @@ function FormularioUnidad({ condominios, onSubmit }: FormularioUnidadProps) {
         </label>
         <select
           id="condominioId"
-          value={condominioId}
-          onChange={(e) => setCondominioId(e.target.value)}
+          name="condominioId"
+          value={form.condominioId}
+          onChange={handleCondominio}
           aria-label="Condominio"
           aria-invalid={!!errores.condominioId}
           aria-describedby={errores.condominioId ? "condominioId-error" : undefined}
@@ -88,96 +101,9 @@ function FormularioUnidad({ condominios, onSubmit }: FormularioUnidadProps) {
         )}
       </div>
 
-      <div>
-        <label htmlFor="torre" className="block text-xs font-semibold text-text mb-1">
-          Torre
-        </label>
-        <select
-          id="torre"
-          value={torre}
-          onChange={(e) => setTorre(e.target.value)}
-          aria-label="Torre"
-          aria-invalid={!!errores.torre}
-          aria-describedby={errores.torre ? "torre-error" : undefined}
-          className={inputClass(errores.torre)}
-        >
-          <option value="">Selecciona torre</option>
-          <option value="Torre A">Torre A</option>
-          <option value="Torre B">Torre B</option>
-          <option value="Torre C">Torre C</option>
-        </select>
-        {errores.torre && (
-          <p
-            id="torre-error"
-            role="alert"
-            className="text-xs text-alert-red mt-1 flex items-center gap-1"
-          >
-            <span aria-hidden="true">⚠</span> {errores.torre}
-          </p>
-        )}
-      </div>
+      {form.condominioId && <CamposUnidad form={form} errors={errores} onChange={handleCampo} />}
 
-      <div>
-        <label htmlFor="piso" className="block text-xs font-semibold text-text mb-1">
-          Piso
-        </label>
-        <select
-          id="piso"
-          value={piso}
-          onChange={(e) => setPiso(e.target.value)}
-          aria-label="Piso"
-          aria-invalid={!!errores.piso}
-          aria-describedby={errores.piso ? "piso-error" : undefined}
-          className={inputClass(errores.piso)}
-        >
-          <option value="">Selecciona piso</option>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((p) => (
-            <option key={p} value={String(p)}>
-              {p}°
-            </option>
-          ))}
-        </select>
-        {errores.piso && (
-          <p
-            id="piso-error"
-            role="alert"
-            className="text-xs text-alert-red mt-1 flex items-center gap-1"
-          >
-            <span aria-hidden="true">⚠</span> {errores.piso}
-          </p>
-        )}
-      </div>
-
-      <div>
-        <label htmlFor="numero" className="block text-xs font-semibold text-text mb-1">
-          Número de unidad
-        </label>
-        <input
-          id="numero"
-          type="text"
-          value={numero}
-          onChange={(e) => setNumero(e.target.value)}
-          placeholder="Ej: 1204"
-          aria-label="Número de unidad"
-          aria-invalid={!!errores.numero}
-          aria-describedby={errores.numero ? "numero-error" : undefined}
-          className={inputClass(errores.numero)}
-        />
-        {errores.numero && (
-          <p
-            id="numero-error"
-            role="alert"
-            className="text-xs text-alert-red mt-1 flex items-center gap-1"
-          >
-            <span aria-hidden="true">⚠</span> {errores.numero}
-          </p>
-        )}
-      </div>
-
-      <button
-        type="submit"
-        className="w-full mt-2 min-h-[44px] py-3 bg-primary hover:bg-accent text-white font-bold text-sm rounded-xl transition-colors cursor-pointer shadow-sm focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-      >
+      <button type="submit" className="btn btn-primary w-full mt-2">
         Guardar y continuar
       </button>
     </form>
@@ -240,20 +166,37 @@ export default function CompletarRegistro() {
   const usuarioBase = pending?.usuario ?? activeUser!;
 
   const handleCompletar = async (
-    unidad: string,
-    condominioId: string,
+    form: StepUnitForm,
     condominioNombre?: string,
-  ) => {
+  ): Promise<string | undefined> => {
     try {
-      const respuesta = await solicitarAsignacion({ unidad, condominio_id: Number(condominioId) });
+      const respuesta = await solicitarAsignacion({
+        condominio_id: Number(form.condominioId),
+        ...datosSolicitud(form),
+      });
       if (respuesta.estado === "aprobada") {
-        // Ya aprobada (409 o respuesta directa): completar sesión y navegar.
-        const usuario = { ...usuarioBase, unidad, condominioId: condominioId, condominioNombre };
+        // 409 sin cuerpo: ya había una asignación aprobada, que puede ser de otro
+        // condominio. La sesión usa la asignación real, no lo escrito en el formulario.
+        const real = respuesta.unidad ? null : await obtenerSolicitudPropia();
+        if (!respuesta.unidad && !real) {
+          setEstadoSolicitud("error");
+          return;
+        }
+        const condominioId = real ? String(real.condominio_id) : form.condominioId;
+        const usuario = {
+          ...usuarioBase,
+          unidad: real?.unidad ?? respuesta.unidad ?? componerUnidad(form),
+          condominioId,
+          condominioNombre: real
+            ? condominios.find((c) => String(c.id) === condominioId)?.nombre
+            : condominioNombre,
+        };
         completarSesion(tokens, usuario, setUser, navigate);
         return;
       }
       setEstadoSolicitud(respuesta.estado);
-    } catch {
+    } catch (err) {
+      if (err instanceof UnidadRechazadaError) return err.message;
       setEstadoSolicitud("error");
     }
   };
@@ -264,7 +207,7 @@ export default function CompletarRegistro() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-border p-8">
+      <div className="w-full max-w-narrow bg-white rounded-lg shadow-sm border border-border p-8">
         <div className="mb-6 text-center">
           <span className="text-primary font-display text-2xl font-bold">Convivo</span>
           <h1 className="font-display text-text text-xl font-bold mt-2">Completa tu registro</h1>
@@ -280,17 +223,13 @@ export default function CompletarRegistro() {
         ) : errorCarga ? (
           <div
             role="alert"
-            className="p-4 bg-red-50 border border-alert-red rounded-xl text-center space-y-3"
+            className="p-4 bg-red-50 border border-alert-red rounded-md text-center space-y-3"
           >
             <p className="text-xs text-alert-red font-medium">
               <span aria-hidden="true">⚠ </span>
               {errorCarga}
             </p>
-            <button
-              type="button"
-              onClick={reintentar}
-              className="inline-flex items-center justify-center min-h-[36px] px-4 py-2 bg-primary text-white text-xs font-bold rounded-lg hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-            >
+            <button type="button" onClick={reintentar} className="btn btn-primary btn-sm">
               Reintentar
             </button>
           </div>
@@ -308,7 +247,7 @@ export default function CompletarRegistro() {
           <button
             type="button"
             onClick={continuarSinAsignacion}
-            className="mt-4 w-full min-h-[44px] text-sm font-semibold text-primary underline focus:outline-none focus:ring-2 focus:ring-primary"
+            className="btn btn-tertiary mt-4 w-full underline"
           >
             {estadoSolicitud === "pendiente"
               ? "Continuar al panel de residente"

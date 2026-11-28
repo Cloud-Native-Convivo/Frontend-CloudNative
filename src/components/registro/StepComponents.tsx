@@ -1,18 +1,97 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex */
 import { useEffect, useState } from "react";
 import { Field } from "./FormFields";
-import { inputClass, type StepUnitForm, type StepAccountForm, type StepErrors } from "./types";
+import {
+  esDeCasas,
+  inputClass,
+  type StepUnitForm,
+  type StepAccountForm,
+  type StepErrors,
+} from "./types";
 import { obtenerCondominios } from "../../services/condominiosApi";
 import type { CondominioItem } from "../../types";
 
-export function StepUnit({
+type OnCampoChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+
+/**
+ * Torre, piso y número según el tipo del condominio (Ley 21.442): un condominio
+ * de casas (tipo B) solo pide el número. Texto libre: el residente no puede listar
+ * las unidades reales; ms-condominios rechaza con 422 una unidad que no existe.
+ */
+export function CamposUnidad({
   form,
   errors,
   onChange,
 }: {
   form: StepUnitForm;
   errors: StepErrors;
-  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+  onChange: OnCampoChange;
+}) {
+  const casas = esDeCasas(form.condominioTipo);
+  const etiquetaNumero = casas ? "Número de casa o sitio" : "Número de unidad";
+  return (
+    <>
+      {!casas && (
+        <>
+          <Field label="Torre (opcional)" id="torre" error={errors.torre}>
+            <input
+              id="torre"
+              name="torre"
+              type="text"
+              value={form.torre}
+              onChange={onChange}
+              placeholder="Ej: B (vacío si hay una sola)"
+              aria-label="Torre (opcional)"
+              aria-invalid={!!errors.torre}
+              aria-describedby={errors.torre ? "torre-error" : undefined}
+              className={inputClass(errors.torre)}
+            />
+          </Field>
+          <Field label="Piso" id="piso" error={errors.piso}>
+            <input
+              id="piso"
+              name="piso"
+              type="text"
+              inputMode="numeric"
+              value={form.piso}
+              onChange={onChange}
+              placeholder="Ej: 5"
+              aria-label="Piso"
+              aria-invalid={!!errors.piso}
+              aria-describedby={errors.piso ? "piso-error" : undefined}
+              className={inputClass(errors.piso)}
+            />
+          </Field>
+        </>
+      )}
+      <Field label={etiquetaNumero} id="numero" error={errors.numero}>
+        <input
+          id="numero"
+          name="numero"
+          type="text"
+          value={form.numero}
+          onChange={onChange}
+          placeholder={casas ? "Ej: 24" : "Ej: 1204"}
+          aria-label={etiquetaNumero}
+          aria-invalid={!!errors.numero}
+          aria-describedby={errors.numero ? "numero-error" : undefined}
+          className={inputClass(errors.numero)}
+        />
+      </Field>
+    </>
+  );
+}
+
+export function StepUnit({
+  form,
+  errors,
+  onChange,
+  onTipoChange,
+}: {
+  form: StepUnitForm;
+  errors: StepErrors;
+  onChange: OnCampoChange;
+  onTipoChange?: (tipo: string | undefined) => void;
 }) {
   const [condominios, setCondominios] = useState<CondominioItem[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -54,16 +133,12 @@ export function StepUnit({
             Cargando condominios disponibles…
           </div>
         ) : errorCarga ? (
-          <div role="alert" className="p-3 bg-red-50 border border-alert-red rounded-lg space-y-2">
+          <div role="alert" className="p-3 bg-red-50 border border-alert-red rounded-md space-y-2">
             <p className="text-xs text-alert-red font-medium">
               <span aria-hidden="true">⚠ </span>
               {errorCarga}
             </p>
-            <button
-              type="button"
-              onClick={reintentar}
-              className="inline-flex items-center min-h-[32px] text-xs font-bold text-primary hover:underline cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
-            >
+            <button type="button" onClick={reintentar} className="btn btn-tertiary btn-sm">
               Reintentar
             </button>
           </div>
@@ -72,7 +147,10 @@ export function StepUnit({
             id="condominioId"
             name="condominioId"
             value={form.condominioId}
-            onChange={onChange}
+            onChange={(e) => {
+              onChange(e);
+              onTipoChange?.(condominios.find((c) => String(c.id) === e.target.value)?.tipo);
+            }}
             aria-invalid={!!errors.condominioId}
             aria-describedby={errors.condominioId ? "condominioId-error" : undefined}
             className={inputClass(errors.condominioId)}
@@ -86,54 +164,7 @@ export function StepUnit({
           </select>
         )}
       </Field>
-      <Field label="Torre" id="torre" error={errors.torre}>
-        <select
-          id="torre"
-          name="torre"
-          value={form.torre}
-          onChange={onChange}
-          aria-invalid={!!errors.torre}
-          aria-describedby={errors.torre ? "torre-error" : undefined}
-          className={inputClass(errors.torre)}
-        >
-          <option value="">Selecciona torre</option>
-          <option value="Torre A">Torre A</option>
-          <option value="Torre B">Torre B</option>
-          <option value="Torre C">Torre C</option>
-        </select>
-      </Field>
-      <Field label="Piso" id="piso" error={errors.piso}>
-        <select
-          id="piso"
-          name="piso"
-          value={form.piso}
-          onChange={onChange}
-          aria-invalid={!!errors.piso}
-          aria-describedby={errors.piso ? "piso-error" : undefined}
-          className={inputClass(errors.piso)}
-        >
-          <option value="">Selecciona piso</option>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((p) => (
-            <option key={p} value={String(p)}>
-              {p}°
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Número de unidad" id="numero" error={errors.numero}>
-        <input
-          id="numero"
-          name="numero"
-          type="text"
-          value={form.numero}
-          onChange={onChange}
-          placeholder="Ej: 1204"
-          aria-label="Número de unidad"
-          aria-invalid={!!errors.numero}
-          aria-describedby={errors.numero ? "numero-error" : undefined}
-          className={inputClass(errors.numero)}
-        />
-      </Field>
+      {form.condominioId && <CamposUnidad form={form} errors={errors} onChange={onChange} />}
     </div>
   );
 }
@@ -225,12 +256,12 @@ export function StepReglamento({
   return (
     <div>
       <div
-        className="border border-border rounded-xl p-4 h-52 overflow-y-auto text-sm text-muted leading-relaxed mb-4 bg-gray-50/60"
+        className="border border-border rounded-md p-4 h-52 overflow-y-auto text-sm text-muted leading-relaxed mb-4 bg-gray-50/60"
         tabIndex={0}
         role="region"
         aria-label="Reglamento interno"
       >
-        <p className="font-semibold text-text mb-2">Reglamento Interno — Torres del Parque</p>
+        <p className="font-semibold text-text mb-2">Reglamento Interno</p>
         {[
           ["1. Horarios de silencio.", "Entre 22:00 y 08:00 hrs no se permitirán ruidos molestos."],
           ["2. Espacios comunes.", "Deben reservarse con anticipación en la plataforma."],
@@ -247,7 +278,7 @@ export function StepReglamento({
       </div>
 
       <label
-        className={`flex gap-3 items-start cursor-pointer p-3 rounded-lg border transition-colors ${
+        className={`flex gap-3 items-start cursor-pointer p-3 rounded-md border transition-colors ${
           accepted
             ? "border-green-600 bg-green-50"
             : reglamentoError
@@ -259,7 +290,7 @@ export function StepReglamento({
           type="checkbox"
           checked={accepted}
           onChange={(e) => onAcceptChange(e.target.checked)}
-          className="mt-0.5 w-4 h-4 accent-primary"
+          className="mt-1 w-4 h-4 accent-primary"
           aria-describedby={reglamentoError ? "reg-error" : undefined}
         />
         <span className="text-sm text-text leading-snug">
@@ -271,7 +302,7 @@ export function StepReglamento({
         <p
           id="reg-error"
           role="alert"
-          className="mt-1.5 text-xs text-alert-red flex items-center gap-1"
+          className="mt-2 text-xs text-alert-red flex items-center gap-1"
         >
           <span aria-hidden="true">⚠</span> {reglamentoError}
         </p>

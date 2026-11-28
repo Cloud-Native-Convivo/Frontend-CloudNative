@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../hooks/useAuth";
+import { categoriaDeEspacio } from "../utils/categoriaEspacio";
 import { listarEspacios, type BackendEspacio } from "../services/espaciosApi";
 
 interface Espacio {
@@ -10,11 +11,8 @@ interface Espacio {
   capacidad: number;
   tarifa: number;
   disponibleHoy: boolean;
-  imagen: string;
-  descripcion: string;
-  horario: string;
-  reglas: string[];
-  deposito: number;
+  descripcion: string | null;
+  ubicacion: string | null;
 }
 
 interface Filtros {
@@ -35,143 +33,29 @@ interface DetalleModalProps {
   onClose: () => void;
 }
 
-const ESPACIOS: Espacio[] = [
-  {
-    id: 1,
-    nombre: "Quincho Los Aromos",
-    categoria: "Quincho",
-    capacidad: 30,
-    tarifa: 25000,
-    disponibleHoy: true,
-    imagen: "https://images.unsplash.com/photo-1622714384717-3f60c04d7c73?w=600&h=400&fit=crop",
-    descripcion:
-      "Amplio quincho techado con parrilla de última generación y cocina equipada. Ideal para reuniones familiares y celebraciones. Cuenta con mesas, sillas y servicio de agua caliente.",
-    horario: "Lunes a domingo, 10:00 – 22:00 hrs",
-    reglas: [
-      "Máximo 30 personas incluyendo menores de edad.",
-      "Dejar el espacio limpio al finalizar la reserva.",
-      "Prohibido el uso de parlantes después de las 22:00 hrs.",
-    ],
-    deposito: 50000,
-  },
-  {
-    id: 2,
-    nombre: "Quincho Bajo",
-    categoria: "Quincho",
-    capacidad: 20,
-    tarifa: 18000,
-    disponibleHoy: true,
-    imagen: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&h=400&fit=crop",
-    descripcion:
-      "Quincho más íntimo ubicado en el nivel inferior del conjunto, con vista al jardín. Perfecto para reuniones pequeñas. Dispone de parrilla a carbón y zona de lavado.",
-    horario: "Lunes a domingo, 10:00 – 22:00 hrs",
-    reglas: [
-      "Máximo 20 personas.",
-      "No se permite el ingreso de mascotas al espacio cerrado.",
-      "El arrendatario es responsable de cualquier daño al mobiliario.",
-    ],
-    deposito: 36000,
-  },
-  {
-    id: 3,
-    nombre: "Piscina",
-    categoria: "Piscina",
-    capacidad: 50,
-    tarifa: 0,
-    disponibleHoy: true,
-    imagen: "https://images.unsplash.com/photo-1575429198097-0414ec08e8cd?w=600&h=400&fit=crop",
-    descripcion:
-      "Piscina semiolímpica disponible exclusivamente para residentes del condominio y sus invitados. Cuenta con zona de piscina temperada para niños y solarium con reposeras.",
-    horario: "Lunes a domingo, 09:00 – 20:00 hrs (temporada)",
-    reglas: [
-      "Uso exclusivo para residentes y máximo 2 invitados por unidad.",
-      "Obligatorio ducha previa al ingreso a la piscina.",
-      "Menores de 12 años deben ir acompañados de un adulto.",
-    ],
-    deposito: 0,
-  },
-  {
-    id: 4,
-    nombre: "Sala Multiuso / Cowork",
-    categoria: "Sala",
-    capacidad: 15,
-    tarifa: 8000,
-    disponibleHoy: true,
-    imagen: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&h=400&fit=crop",
-    descripcion:
-      "Sala equipada con proyector, pizarrón, wifi de alta velocidad y estaciones de trabajo individuales. Habilitada para reuniones de trabajo, talleres o clases particulares.",
-    horario: "Lunes a viernes, 08:00 – 21:00 hrs. Sábado, 09:00 – 18:00 hrs.",
-    reglas: [
-      "Reserva mínima de 2 horas.",
-      "Dejar el proyector y equipos apagados al salir.",
-      "Mantener un ambiente de trabajo tranquilo.",
-    ],
-    deposito: 16000,
-  },
-  {
-    id: 5,
-    nombre: "Sala de Juegos",
-    categoria: "Sala",
-    capacidad: 10,
-    tarifa: 5000,
-    disponibleHoy: false,
-    imagen: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&h=400&fit=crop",
-    descripcion:
-      "Sala recreativa con mesa de ping pong, futbolín, consolas de videojuegos y juegos de mesa. Pensada para el entretenimiento de residentes de todas las edades.",
-    horario: "Lunes a domingo, 10:00 – 23:00 hrs",
-    reglas: [
-      "Máximo 10 personas simultáneamente.",
-      "Cuidar el equipamiento y reportar cualquier daño.",
-      "Menores de 14 años deben estar acompañados por un adulto después de las 21:00 hrs.",
-    ],
-    deposito: 10000,
-  },
-  {
-    id: 6,
-    nombre: "Gimnasio",
-    categoria: "Gimnasio",
-    capacidad: 12,
-    tarifa: 0,
-    disponibleHoy: true,
-    imagen: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=600&h=400&fit=crop",
-    descripcion:
-      "Gimnasio completamente equipado con máquinas cardiovasculares, zona de pesas libres y área de estiramiento. Acceso gratuito para todos los residentes del condominio.",
-    horario: "Todos los días, 06:00 – 23:00 hrs",
-    reglas: [
-      "Uso de toalla obligatorio en las máquinas.",
-      "Devolver las pesas y equipos a su lugar tras su uso.",
-      "No se permite el ingreso con alimentos ni bebidas distintas al agua.",
-    ],
-    deposito: 0,
-  },
-  {
-    id: 7,
-    nombre: "Cancha Multicancha",
-    categoria: "Cancha",
-    capacidad: 22,
-    tarifa: 12000,
-    disponibleHoy: true,
-    imagen: "https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&h=400&fit=crop",
-    descripcion:
-      "Cancha techada habilitada para fútbol sala, básquetbol y volleyball. Superficie de piso flotante de alto rendimiento con iluminación LED para uso nocturno.",
-    horario: "Lunes a domingo, 08:00 – 22:00 hrs",
-    reglas: [
-      "Reserva por bloques de 1 hora.",
-      "Uso de calzado deportivo adecuado obligatorio.",
-      "No se permite ingresar con bebidas alcohólicas.",
-    ],
-    deposito: 24000,
-  },
-];
-
 function formatTarifa(tarifa: number): string {
   if (tarifa === 0) return "Gratis para residentes";
-  return `$${tarifa.toLocaleString("es-CL")} / reserva`;
+  return `$${tarifa.toLocaleString("es-CL")} / hora`;
 }
 
-function formatDeposito(deposito: number): string {
-  if (deposito === 0) return "Sin depósito";
-  return `$${deposito.toLocaleString("es-CL")}`;
+const CATEGORIAS = ["Quincho", "Piscina", "Gimnasio", "Sala", "Cancha"];
+
+/** Placa oscura: un espacio no disponible baja a gris pizarra, pero sigue siendo legible con texto blanco. */
+function colorPlaca(disponible: boolean): string {
+  return disponible ? "bg-text" : "bg-slate-600";
+}
+
+/** El estado va siempre como texto además del punto: el color solo no alcanza. */
+function Disponibilidad({ disponible }: { disponible: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+      <span
+        aria-hidden="true"
+        className={`h-2 w-2 rounded-full ${disponible ? "bg-primary-on-dark" : "bg-slate-300"}`}
+      />
+      {disponible ? "Disponible hoy" : "No disponible"}
+    </span>
+  );
 }
 
 function DetalleModal({ espacio, onClose }: DetalleModalProps) {
@@ -190,149 +74,83 @@ function DetalleModal({ espacio, onClose }: DetalleModalProps) {
       ref={dialogRef}
       onClose={onClose}
       aria-labelledby="modal-title"
-      className="m-auto p-0 rounded-2xl bg-transparent backdrop:bg-black/60 w-full max-w-2xl max-h-[90vh]"
+      className="m-auto p-0 rounded-lg bg-transparent backdrop:bg-black/60 w-full max-w-content max-h-[90vh]"
     >
       {/* Panel */}
-      <div className="relative z-10 bg-white rounded-2xl shadow-2xl w-full max-h-[90vh] overflow-y-auto">
-        {/* Image */}
-        <div className="relative">
-          <img
-            src={espacio.imagen}
-            alt={espacio.nombre}
-            className="w-full aspect-video object-cover rounded-t-2xl"
-            loading="lazy"
-            decoding="async"
-          />
+      <div className="relative z-10 bg-white rounded-lg shadow-2xl w-full max-h-[90vh] overflow-y-auto">
+        {/* Cabecera sin imagen: el backend no guarda fotos de los espacios */}
+        <div
+          className={`flex items-center justify-between gap-3 rounded-t-lg py-4 pl-6 pr-4 ${colorPlaca(espacio.disponibleHoy)}`}
+        >
+          <Disponibilidad disponible={espacio.disponibleHoy} />
           <button
             ref={closeRef}
             onClick={handleClose}
             tabIndex={0}
             aria-label="Cerrar detalle"
-            className="absolute top-3 right-3 bg-white/90 hover:bg-white text-text rounded-full w-9 h-9 flex items-center justify-center shadow transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-text transition-colors hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-on-dark"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 20 20"
               fill="currentColor"
-              className="w-5 h-5"
+              className="h-5 w-5"
               aria-hidden="true"
             >
               <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
             </svg>
           </button>
-
-          {/* Availability badge */}
-          <span
-            className={`absolute top-3 left-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              espacio.disponibleHoy
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-slate-200 text-slate-600"
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                espacio.disponibleHoy ? "bg-emerald-500" : "bg-slate-400"
-              }`}
-              aria-hidden="true"
-            />
-            {espacio.disponibleHoy ? "Disponible hoy" : "No disponible"}
-          </span>
         </div>
 
         {/* Content */}
         <div className="p-6 space-y-5">
           <div>
-            <span className="inline-block bg-primary/10 text-primary text-xs font-semibold px-2.5 py-1 rounded-full mb-2">
+            <span className="inline-block bg-primary/10 text-primary text-xs font-semibold px-3 py-1 rounded-full mb-2">
               {espacio.categoria}
             </span>
             <h2 id="modal-title" className="font-display text-2xl text-text leading-tight">
               {espacio.nombre}
             </h2>
-            <p className="text-muted text-sm mt-1">{espacio.descripcion}</p>
+            {espacio.descripcion && (
+              <p className="text-muted text-sm mt-1">{espacio.descripcion}</p>
+            )}
           </div>
 
-          {/* Horario */}
-          <div className="flex items-start gap-3">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="w-5 h-5 text-primary shrink-0 mt-0.5"
-              aria-hidden="true"
-            >
-              <path
-                fillRule="evenodd"
-                d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5Z"
-                clipRule="evenodd"
-              />
-            </svg>
+          {espacio.ubicacion && (
             <div>
-              <p className="text-xs font-semibold text-muted uppercase tracking-wide">Horario</p>
-              <p className="text-sm text-text">{espacio.horario}</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide">Ubicación</p>
+              <p className="text-sm text-text">{espacio.ubicacion}</p>
             </div>
-          </div>
+          )}
 
-          {/* Reglas */}
-          <div>
-            <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">
-              Reglas de uso
-            </p>
-            <ul className="space-y-1.5">
-              {espacio.reglas.map((regla) => (
-                <li key={regla} className="flex items-start gap-2 text-sm text-text">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    className="w-4 h-4 text-primary shrink-0 mt-0.5"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  {regla}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Tarifa + Depósito */}
-          <div className="bg-slate-50 rounded-xl p-4 flex flex-wrap gap-6">
+          {/* Tarifa + Capacidad */}
+          <div className="bg-slate-50 rounded-md p-4 flex flex-wrap gap-6">
             <div>
               <p className="text-xs font-semibold text-muted uppercase tracking-wide">Tarifa</p>
               <p className="text-lg font-semibold text-text">{formatTarifa(espacio.tarifa)}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold text-muted uppercase tracking-wide">Depósito</p>
-              <p className="text-lg font-semibold text-text">{formatDeposito(espacio.deposito)}</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide">Capacidad</p>
+              <p className="text-lg font-semibold text-text">{espacio.capacidad} personas</p>
             </div>
           </div>
 
           {/* Actions */}
           <div className="flex gap-3 pt-1">
             {espacio.disponibleHoy ? (
-              <Link
-                to="/reservas"
-                className="flex-1 bg-primary hover:bg-accent text-white text-sm font-semibold py-2.5 px-4 rounded-lg text-center transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-              >
+              <Link to="/reservas" className="btn btn-primary flex-1">
                 Reservar ahora
               </Link>
             ) : (
               <button
                 disabled
-                className="flex-1 bg-slate-200 text-slate-400 text-sm font-semibold py-2.5 px-4 rounded-lg cursor-not-allowed"
+                className="flex-1 bg-slate-200 text-slate-400 text-sm font-semibold py-3 px-4 rounded-md cursor-not-allowed"
                 aria-disabled="true"
               >
                 No disponible hoy
               </button>
             )}
-            <button
-              onClick={handleClose}
-              className="px-4 py-2.5 border border-border rounded-lg text-sm font-medium text-muted hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-            >
+            <button onClick={handleClose} className="btn btn-secondary">
               Cerrar
             </button>
           </div>
@@ -342,120 +160,75 @@ function DetalleModal({ espacio, onClose }: DetalleModalProps) {
   );
 }
 
+/** Tarifa partida en cifra y unidad para poder componerla a escala de portada. */
+function partesTarifa(tarifa: number): { cifra: string; unidad: string } {
+  if (tarifa === 0) return { cifra: "Gratis", unidad: "para residentes" };
+  return { cifra: `$${tarifa.toLocaleString("es-CL")}`, unidad: "por hora" };
+}
+
 function EspacioCard({ espacio, onVerDetalle, isAdmin }: EspacioCardProps) {
+  const { cifra, unidad } = partesTarifa(espacio.tarifa);
   return (
-    <article className="bg-white rounded-xl border border-border shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden">
-      {/* Image */}
-      <div className="relative">
-        <img
-          src={espacio.imagen}
-          alt={espacio.nombre}
-          className="w-full aspect-video object-cover rounded-t-xl"
-          loading="lazy"
-          decoding="async"
-        />
-        {/* Availability badge */}
-        <span
-          className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-            espacio.disponibleHoy
-              ? "bg-emerald-100 text-emerald-800"
-              : "bg-slate-200 text-slate-600"
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              espacio.disponibleHoy ? "bg-emerald-500" : "bg-slate-400"
-            }`}
-            aria-hidden="true"
-          />
-          {espacio.disponibleHoy ? "Disponible hoy" : "No disponible"}
-        </span>
-      </div>
-
-      {/* Body */}
-      <div className="flex flex-col flex-1 p-4 gap-3">
-        {/* Category chip */}
-        <span className="inline-block self-start bg-primary/10 text-primary text-xs font-semibold px-2.5 py-1 rounded-full">
-          {espacio.categoria}
-        </span>
-
-        {/* Name */}
-        <h3 className="font-display text-lg text-text leading-snug">{espacio.nombre}</h3>
-
-        {/* Capacity + Tarifa */}
-        <div className="flex items-center justify-between text-sm text-muted">
-          <span className="flex items-center gap-1.5">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="w-4 h-4 shrink-0"
-              aria-hidden="true"
-            >
-              <path d="M10 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM1.49 15.326a.78.78 0 0 1-.358-.442 3 3 0 0 1 4.308-3.516 6.484 6.484 0 0 0-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 0 1-2.07-.655ZM16.44 15.98a4.97 4.97 0 0 0 2.07-.654.78.78 0 0 0 .357-.442 3 3 0 0 0-4.308-3.517 6.484 6.484 0 0 1 1.907 3.96 2.32 2.32 0 0 1-.026.654ZM18 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM5.304 16.19a.844.844 0 0 1-.277-.71 5 5 0 0 1 9.947 0 .843.843 0 0 1-.277.71A6.975 6.975 0 0 1 10 18a6.974 6.974 0 0 1-4.696-1.81Z" />
-            </svg>
-            {espacio.capacidad} personas
-          </span>
-          <span className="font-medium text-text">{formatTarifa(espacio.tarifa)}</span>
+    <article className="flex flex-col overflow-hidden rounded-md border border-border bg-white transition-[transform,box-shadow] duration-200 hover:shadow-lg motion-safe:hover:-translate-y-1">
+      {/* Placa del espacio: el backend no guarda fotos, así que el nombre es la imagen */}
+      <div
+        className={`flex flex-1 flex-col justify-between gap-12 p-6 ${colorPlaca(espacio.disponibleHoy)}`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-primary-on-dark">{espacio.categoria}</span>
+          <Disponibilidad disponible={espacio.disponibleHoy} />
         </div>
-
-        {/* Actions */}
-        <div className="flex gap-2 mt-auto pt-1">
-          <button
-            onClick={() => onVerDetalle(espacio)}
-            className="flex-1 border border-border text-text text-sm font-medium py-2 px-3 rounded-lg hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-          >
-            Ver detalle
-          </button>
-          {isAdmin ? (
-            <button
-              onClick={() => onVerDetalle(espacio)}
-              className="flex-1 bg-accent hover:opacity-90 text-white text-sm font-semibold py-2 px-3 rounded-lg text-center transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
-            >
-              Administrar
-            </button>
-          ) : espacio.disponibleHoy ? (
-            <Link
-              to="/reservas"
-              className="flex-1 bg-primary hover:bg-accent text-white text-sm font-semibold py-2 px-3 rounded-lg text-center transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-            >
-              Reservar
-            </Link>
-          ) : (
-            <button
-              disabled
-              aria-disabled="true"
-              className="flex-1 bg-slate-200 text-slate-400 text-sm font-semibold py-2 px-3 rounded-lg cursor-not-allowed"
-            >
-              Reservar
-            </button>
+        <div>
+          <h3 className="m-0 font-display text-3xl font-normal leading-tight text-white">
+            {espacio.nombre}
+          </h3>
+          {espacio.ubicacion && (
+            <p className="m-0 mt-2 text-sm text-white/70">{espacio.ubicacion}</p>
           )}
         </div>
+      </div>
+
+      <dl className="m-0 grid grid-cols-2 gap-6 p-6">
+        <div>
+          <dt className="text-sm text-muted">Capacidad</dt>
+          <dd className="m-0 mt-1 font-display text-4xl leading-none text-text">
+            {espacio.capacidad}
+            <span className="mt-2 block font-body text-base text-muted">personas</span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted">Tarifa</dt>
+          <dd className="m-0 mt-1 font-display text-4xl leading-none text-text">
+            {cifra}
+            <span className="mt-2 block font-body text-base text-muted">{unidad}</span>
+          </dd>
+        </div>
+      </dl>
+
+      <div className="flex gap-3 px-6 pb-6">
+        <button onClick={() => onVerDetalle(espacio)} className="btn btn-secondary flex-1">
+          Ver detalle
+        </button>
+        {isAdmin ? (
+          <button onClick={() => onVerDetalle(espacio)} className="btn btn-primary flex-1">
+            Administrar
+          </button>
+        ) : espacio.disponibleHoy ? (
+          <Link to="/reservas" className="btn btn-primary flex-1">
+            Reservar
+          </Link>
+        ) : (
+          <button disabled aria-disabled="true" className="btn btn-primary flex-1">
+            Reservar
+          </button>
+        )}
       </div>
     </article>
   );
 }
 
-const IMAGENES_CATEGORIA: Record<string, string> = {
-  Quincho: "https://images.unsplash.com/photo-1622714384717-3f60c04d7c73?w=600&h=400&fit=crop",
-  Piscina: "https://images.unsplash.com/photo-1575429198097-0414ec08e8cd?w=600&h=400&fit=crop",
-  Sala: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&h=400&fit=crop",
-  Gimnasio: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=600&h=400&fit=crop",
-  Cancha: "https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&h=400&fit=crop",
-};
-
-function inferirCategoria(nombre: string, ubicacion?: string | null): string {
-  const n = `${nombre} ${ubicacion || ""}`.toLowerCase();
-  if (n.includes("quincho") || n.includes("parrilla") || n.includes("asador")) return "Quincho";
-  if (n.includes("piscina") || n.includes("alberca")) return "Piscina";
-  if (n.includes("gimnasio") || n.includes("gym")) return "Gimnasio";
-  if (n.includes("cancha") || n.includes("padel") || n.includes("tenis") || n.includes("futbol"))
-    return "Cancha";
-  return "Sala";
-}
-
 function mapearBackendEspacio(b: BackendEspacio): Espacio {
-  const categoria = inferirCategoria(b.nombre, b.ubicacion);
+  const categoria = categoriaDeEspacio(b.nombre, b.ubicacion);
   return {
     id: b.id,
     nombre: b.nombre,
@@ -463,26 +236,21 @@ function mapearBackendEspacio(b: BackendEspacio): Espacio {
     capacidad: b.capacidad,
     tarifa: b.tarifa_hora,
     disponibleHoy: b.estado === "activo",
-    imagen: IMAGENES_CATEGORIA[categoria] || IMAGENES_CATEGORIA.Sala,
-    descripcion:
-      b.descripcion ||
-      `Espacio común disponible para reserva de residentes${b.ubicacion ? ` en sector ${b.ubicacion}` : ""}.`,
-    horario: "Lunes a domingo, 09:00 – 22:00 hrs",
-    reglas: [
-      `Capacidad máxima: ${b.capacidad} personas.`,
-      "Dejar el espacio limpio y ordenado al finalizar la reserva.",
-      "Respetar el reglamento interno de copropiedad.",
-    ],
-    deposito: b.tarifa_hora > 0 ? b.tarifa_hora * 2 : 0,
+    // Solo datos del backend: sin horario, reglas ni depósito inventados.
+    descripcion: b.descripcion || null,
+    ubicacion: b.ubicacion || null,
   };
 }
 
 export default function EspaciosComunes() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const isAdmin = role === "admin";
 
   const [espacios, setEspacios] = useState<Espacio[]>([]);
   const [loading, setLoading] = useState(true);
+  // Un fallo de red no es "no hay espacios": se muestra aparte, con reintento.
+  const [errorCarga, setErrorCarga] = useState(false);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -490,11 +258,13 @@ export default function EspaciosComunes() {
       .then((data) => {
         if (active) {
           setEspacios(Array.isArray(data) ? data.map(mapearBackendEspacio) : []);
+          setErrorCarga(false);
         }
       })
       .catch(() => {
         if (active) {
-          setEspacios(ESPACIOS);
+          setEspacios([]);
+          setErrorCarga(true);
         }
       })
       .finally(() => {
@@ -505,7 +275,7 @@ export default function EspaciosComunes() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [intento]);
 
   const [filtros, setFiltros] = useState<Filtros>({
     busqueda: "",
@@ -528,20 +298,71 @@ export default function EspaciosComunes() {
     return true;
   });
 
+  const conteoCategoria = (c: string) => espacios.filter((e) => e.categoria === c).length;
+  const directorio = [
+    { clave: "Todos", n: espacios.length },
+    ...CATEGORIAS.map((c) => ({ clave: c, n: conteoCategoria(c) })).filter((c) => c.n > 0),
+  ];
+
   return (
     <>
-      {/* Page header */}
-      <header className="bg-text px-6 py-8">
-        <h1 className="font-display text-3xl text-white">Espacios Comunes</h1>
-        <p className="text-slate-300 text-sm mt-1">
-          {espacios.length} espacios disponibles en Torres del Parque{" "}
-          {loading ? "(cargando...)" : ""}
-        </p>
+      <header className="bg-text pt-14 pb-16">
+        <div className="mx-auto grid max-w-page items-end gap-12 px-6 lg:grid-cols-[1.1fr_1fr]">
+          <div>
+            <h1 className="m-0 font-display text-[clamp(40px,6vw,72px)] font-normal leading-none text-white">
+              Espacios comunes
+            </h1>
+            <p className="m-0 mt-4 text-lg text-white/70">
+              {user?.condominioNombre ||
+                (isAdmin
+                  ? "Gestión de los espacios del condominio"
+                  : "Elige un espacio y reserva por horas")}
+            </p>
+          </div>
+          {!loading && !errorCarga && espacios.length > 0 && (
+            <nav
+              aria-label="Categorías de espacios"
+              className="border-t-2 border-dashed border-white/30 pt-8 lg:border-l-2 lg:border-t-0 lg:pl-12 lg:pt-0"
+            >
+              <p className="m-0 text-sm text-white/70">Directorio</p>
+              <ul className="m-0 mt-3 list-none p-0">
+                {directorio.map(({ clave, n }) => {
+                  const activa = filtros.categoria === clave;
+                  return (
+                    <li key={clave}>
+                      <button
+                        type="button"
+                        aria-pressed={activa}
+                        onClick={() => setFiltros((f) => ({ ...f, categoria: clave }))}
+                        className={`flex min-h-11 w-full cursor-pointer items-baseline gap-3 rounded-sm py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-on-dark ${
+                          activa ? "text-primary-on-dark" : "text-white hover:text-primary-on-dark"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 shrink-0 self-center rounded-full ${
+                            activa ? "bg-primary-on-dark" : "bg-transparent"
+                          }`}
+                        />
+                        <span className="font-display text-3xl leading-none">{clave}</span>
+                        <span
+                          aria-hidden="true"
+                          className="flex-1 border-b border-dotted border-white/30"
+                        />
+                        <span className="text-lg tabular-nums">{n}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          )}
+        </div>
       </header>
 
       {/* Filter bar */}
-      <div className="bg-white border-b border-border px-6 py-4 sticky top-0 z-20">
-        <div className="flex flex-wrap gap-3 items-center">
+      <div className="sticky top-0 z-20 border-b border-border bg-white py-4">
+        <div className="mx-auto flex max-w-page flex-wrap items-center gap-3 px-6">
           {/* Search */}
           <div className="relative flex-1 min-w-48">
             <svg
@@ -563,29 +384,15 @@ export default function EspaciosComunes() {
               placeholder="Buscar espacio..."
               value={filtros.busqueda}
               onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))}
-              className="w-full pl-9 pr-3 py-2 border border-border rounded-lg text-sm text-text placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+              className="w-full pl-9 pr-3 py-2 border border-border rounded-md text-sm text-text placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
             />
           </div>
-
-          {/* Categoria */}
-          <select
-            value={filtros.categoria}
-            onChange={(e) => setFiltros((f) => ({ ...f, categoria: e.target.value }))}
-            className="border border-border rounded-lg text-sm text-text py-2 pl-3 pr-8 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent bg-white"
-            aria-label="Filtrar por categoría"
-          >
-            {["Todos", "Quincho", "Piscina", "Gimnasio", "Sala", "Cancha"].map((c) => (
-              <option key={c} value={c}>
-                {c === "Todos" ? "Categoría: Todos" : c}
-              </option>
-            ))}
-          </select>
 
           {/* Capacidad */}
           <select
             value={filtros.capacidad}
             onChange={(e) => setFiltros((f) => ({ ...f, capacidad: e.target.value }))}
-            className="border border-border rounded-lg text-sm text-text py-2 pl-3 pr-8 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent bg-white"
+            className="border border-border rounded-md text-sm text-text py-2 pl-3 pr-8 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent bg-white"
             aria-label="Filtrar por capacidad"
           >
             {["Todos", "Hasta 10", "10-30", "+30 personas"].map((c) => (
@@ -618,7 +425,7 @@ export default function EspaciosComunes() {
       </div>
 
       {/* Cards grid */}
-      <main className="px-6 py-6">
+      <main className="mx-auto max-w-page px-6 pt-10 pb-20">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
             <div
@@ -629,6 +436,24 @@ export default function EspaciosComunes() {
             <p className="font-display text-lg text-text">
               Cargando espacios comunes desde el servidor...
             </p>
+          </div>
+        ) : errorCarga ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center py-24 text-center gap-2"
+          >
+            <p className="font-display text-xl text-text">No pudimos cargar los espacios comunes</p>
+            <p className="text-muted text-sm">Revisa tu conexión e intenta de nuevo.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setIntento((n) => n + 1);
+              }}
+              className="btn btn-primary mt-3"
+            >
+              Reintentar
+            </button>
           </div>
         ) : espaciosFiltrados.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
@@ -669,14 +494,14 @@ export default function EspaciosComunes() {
                     soloDisponibles: false,
                   })
                 }
-                className="mt-2 text-primary text-sm font-semibold hover:underline focus:outline-none focus:ring-2 focus:ring-primary rounded"
+                className="btn btn-tertiary btn-sm mt-2"
               >
                 Limpiar filtros
               </button>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {espaciosFiltrados.map((espacio) => (
               <EspacioCard
                 key={espacio.id}

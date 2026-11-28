@@ -49,7 +49,6 @@ src/
   auth/           # cognitoAuth (OAuth 2.0 PKCE con Google), storage auth
   components/     # Layout, FlipCard, RouteError, icons/Icons.tsx, subcomponentes por dominio
   context/        # authContext, AuthProvider (estado global de sesión)
-  data/           # Datasets mock (gastos, avisos, canales, registroFotos)
   hooks/          # useAuth (consumidor de AuthContext), AuthProvider (re-export)
   pages/          # Home, Login, AuthCallback, NotFound, RegistroCuenta, etc.
   redux/          # Placeholder para futura integración de store si aplica (YAGNI)
@@ -85,7 +84,7 @@ npm run typecheck
 npm run format
 ```
 
-Entorno local: en modo desarrollo, si no hay `VITE_BFF_URL` definida (clon nuevo, sin `.env`) el fallback de `src/api/client.ts` y de `src/services/*Api.ts` resuelve a `http://localhost:3000/api/v1` con `import.meta.env.DEV`; el build de producción sigue apuntando al API Gateway de AWS. Vite da prioridad a `.env.local` sobre `.env`, y ninguno de los dos se versiona: `.env` se copia de `.env.example` y por defecto apunta a AWS, así que para trabajar contra el ecosistema local crear `.env.local` con `VITE_BFF_URL=http://localhost:3000/api/v1` (mínimo; ver bloque local de `.env.example`), o usar `npm run dev:local`, que corre `check-local-env.mjs` antes de Vite y aborta con ese mismo recordatorio si falta `.env.local` o no define `VITE_BFF_URL`. El login demo local usa `VITE_JWKS_MOCK_URL` (`ms-jwks-mock` del compose, default `http://localhost:4000`) y solo aparece en dev (`Login.tsx`, gated por `import.meta.env.DEV`). El ecosistema local lo levanta `.\start-dev.ps1` desde la raíz del workspace (panel incluido, puerto 4200); acepta `--build` manual con `docker compose build <servicio>` si tocaste un Dockerfile.
+Entorno local: en modo desarrollo, si no hay `VITE_BFF_URL` definida (clon nuevo, sin `.env`) el fallback de `src/api/client.ts` y de `src/services/*Api.ts` resuelve a `http://localhost:3000/api/v1` con `import.meta.env.DEV`; el build de producción sigue apuntando al API Gateway de AWS. Vite da prioridad a `.env.local` sobre `.env`, y ninguno de los dos se versiona: `.env` se copia de `.env.example` y por defecto apunta a AWS, así que para trabajar contra el ecosistema local crear `.env.local` con `VITE_BFF_URL=http://localhost:3000/api/v1` (mínimo; ver bloque local de `.env.example`), o usar `npm run dev:local`, que corre `check-local-env.mjs` antes de Vite y aborta con ese mismo recordatorio si falta `.env.local` o no define `VITE_BFF_URL`. El login demo local (`mockAuth.ts`, `VITE_JWKS_MOCK_URL`) se eliminó: el login es siempre Cognito con Google. El ecosistema local lo levanta `.\start-dev.ps1` desde la raíz del workspace (panel incluido, puerto 4200); acepta `--build` manual con `docker compose build <servicio>` si tocaste un Dockerfile.
 
 ## 5. Estilo de código
 
@@ -397,7 +396,9 @@ git checkout develop && git pull origin develop
 - Nunca rebase de una rama ya pusheada que otros puedan tener checkout local (`feature/*` propia sí se puede rebasear antes de publicar).
 - Nunca borrar `release/*`/`hotfix/*` sin haber mergeado a ambos destinos — si se aborta, documentarlo en el PR/issue antes de borrar.
 
-**Branch protection / PR (si el remoto es GitHub/GitLab):** `main` y `develop` protegidas, requieren PR + al menos 1 review antes de merge, checks de CI en verde obligatorios (ver §4/§9). `release/*` y `hotfix/*` heredan la misma exigencia por ser destino de merge a `main`. `feature/*` sin restricción, es la rama de trabajo diario.
+**Branch protection / PR (si el remoto es GitHub/GitLab):** `main` y `develop` protegidas, requieren PR, sin review obligatorio (equipo de dos personas: a menudo no hay otra persona que apruebe), con la rama al día (`strict`) y conversaciones resueltas; ni los administradores pueden saltarse las reglas (`enforce_admins`) y no hay force push ni borrado; checks de CI en verde obligatorios (ver §4/§9). `release/*` y `hotfix/*` heredan la misma exigencia por ser destino de merge a `main`. `feature/*` sin restricción, es la rama de trabajo diario.
+
+**Checks obligatorios de este repo** (estado verificado el 2026-11-03): en `develop`, `ci`, `dependency-review`; en `main`, los mismos y además `react-doctor`, `coverage`, `e2e`, `bundle-size`, `lighthouse`, `pr-title`, `workflow-lint`, `Analyze (javascript-typescript)`, `Analyze (actions)`. El auto-merge está permitido: Dependabot lo activa con squash solo para parches y versiones menores (`.github/workflows/dependabot-auto.yml`) y los saltos de versión mayor se mergean a mano. Detalle y comparación con los demás repos: `AGENTS.md` raíz del workspace, §11.3.
 
 **CLI `git-flow` (opcional):** si el equipo prefiere no memorizar los comandos de arriba, la extensión `git-flow` (nvie/AVH) los envuelve 1:1 — `git flow feature start/finish`, `git flow release start/finish`, `git flow hotfix start/finish`. Equivalente funcional, no un modelo distinto; no instalarla si nadie del equipo la va a usar, los comandos crudos de arriba alcanzan.
 
@@ -468,7 +469,7 @@ Este bloque es el que un agente debe poder aplicar sin interpretar: si una acci�
 ```bash
 # build de producción
 npm run build
-# deploy a producción: main está protegida (PR + 1 review + check en
+# deploy a producción: main está protegida (PR sin review obligatorio + checks en
 # verde, sin push directo — §11.3), así que el trigger real es un PR de
 # release/*  o hotfix/* mergeado a main, no un push directo. Requiere
 # aprobación explícita — ver sección 12.

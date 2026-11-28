@@ -1,78 +1,70 @@
-import { IconDollar, IconCheck } from "../icons/Icons";
+import { IconCheck } from "../icons/Icons";
 
 interface SituacionResidenteCardProps {
   estado: "cargando" | "error" | "listo";
-  paid: boolean;
-  onPay: () => void;
-  unidad?: string;
   monto?: number;
   vencimiento?: string | null;
 }
 
+// El backend entrega fechas ISO (AAAA-MM-DD); en pantalla se leen como DD/MM/AAAA.
+function fechaLegible(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+/**
+ * Bloque derecho de la portada: el saldo es lo único que el residente vino a ver,
+ * por eso es la pieza más grande de la página (Gloock a escala de portada).
+ */
 export function SituacionResidenteCard({
   estado,
-  paid,
-  onPay,
-  unidad = "Mi unidad",
   monto = 0,
   vencimiento = null,
 }: SituacionResidenteCardProps) {
-  const isAlDia = paid || monto === 0;
+  const isAlDia = monto === 0;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-7 mb-7">
-      <div className="flex justify-between items-start flex-wrap gap-5">
-        <div>
-          <p className="text-[12px] text-slate-400 font-semibold tracking-wide mb-1">{unidad}</p>
-          <h2 className="font-serif text-[28px] text-text mb-2 font-normal">Mi situación</h2>
-          {estado === "cargando" && (
-            <p className="text-[14px] text-slate-400">Cargando tu situación de pago…</p>
-          )}
-          {estado === "error" && (
-            <p className="text-[14px] text-red-600 font-semibold">
-              No pudimos cargar tu situación de pago. Intenta más tarde.
-            </p>
-          )}
-          {estado === "listo" && (
-            <div className="flex items-center gap-2">
-              <div
-                className={`w-2 h-2 rounded-full ${isAlDia ? "bg-teal-600" : "bg-yellow-500"}`}
-              />
-              <span
-                className={`text-[14px] font-semibold ${isAlDia ? "text-teal-600" : "text-yellow-500"}`}
-              >
-                {isAlDia ? "Al día" : "Pago pendiente"}
+    <section
+      aria-labelledby="situacion-titulo"
+      className="border-t-2 border-dashed border-white/30 pt-8 lg:border-l-2 lg:border-t-0 lg:pl-12 lg:pt-0"
+    >
+      <h2 id="situacion-titulo" className="m-0 text-sm font-normal text-white/70">
+        Saldo pendiente
+      </h2>
+
+      {estado === "cargando" && (
+        <p className="m-0 mt-3 text-lg text-white/70">Cargando tu situación de pago…</p>
+      )}
+
+      {estado === "error" && (
+        <p role="alert" className="m-0 mt-3 text-lg font-semibold text-white">
+          No pudimos cargar tu situación de pago. Intenta más tarde.
+        </p>
+      )}
+
+      {estado === "listo" && (
+        <>
+          <p className="m-0 mt-3 font-display text-[clamp(56px,8vw,112px)] leading-none tabular-nums text-white">
+            <span className="text-primary-on-dark">$</span>
+            {monto.toLocaleString("es-CL")}
+          </p>
+          <p className="m-0 mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-lg">
+            {isAlDia ? (
+              <span className="inline-flex items-center gap-2 font-semibold text-primary-on-dark">
+                <IconCheck className="h-5 w-5" /> Al día
               </span>
-            </div>
-          )}
-        </div>
-        {estado === "listo" && (
-          <div className="flex gap-4 flex-wrap items-center">
-            <div className="text-right">
-              <div className="text-[12px] text-slate-400 mb-0.5">Saldo pendiente</div>
-              <div className="font-serif text-[32px] text-text">
-                ${monto.toLocaleString("es-CL")}
-              </div>
-              <div className="text-[12px] text-slate-400">
-                CLP {vencimiento ? `· Vence ${vencimiento}` : ""}
-              </div>
-            </div>
-            {!isAlDia && (
-              <button
-                onClick={onPay}
-                className="bg-teal-600 hover:bg-teal-800 text-white border-none rounded-xl px-6 py-[13px] text-[14px] font-bold cursor-pointer flex items-center gap-2 transition-colors duration-200"
-              >
-                <IconDollar className="w-[16px] h-[16px]" /> Pagar ahora
-              </button>
+            ) : (
+              <span className="inline-flex items-center gap-2 font-semibold text-alert-yellow">
+                <span aria-hidden="true" className="h-3 w-3 rounded-full bg-alert-yellow" />
+                Pago pendiente
+              </span>
             )}
-            {isAlDia && (
-              <div className="flex items-center gap-2 text-teal-600 font-semibold text-[14px]">
-                <IconCheck className="w-[18px] h-[18px]" /> Al día
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+            <span className="text-white/70">
+              CLP{vencimiento ? ` · Vence ${fechaLegible(vencimiento)}` : ""}
+            </span>
+          </p>
+        </>
+      )}
+    </section>
   );
 }

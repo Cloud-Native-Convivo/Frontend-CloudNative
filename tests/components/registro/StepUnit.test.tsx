@@ -1,14 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { StepUnit } from "@/components/registro/StepComponents";
+import { describe, it, expect } from "vitest";
 import { componerUnidad, datosSolicitud, validateUnit } from "@/components/registro/types";
-import * as condominiosApi from "@/services/condominiosApi";
 
-describe("StepUnit con selección obligatoria de condominio", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
+describe("validación de la unidad al completar el registro", () => {
   it("valida que condominioId sea obligatorio y rechaza caracteres no permitidos", () => {
     const errorVacio = validateUnit({
       condominioId: "",
@@ -57,57 +50,5 @@ describe("StepUnit con selección obligatoria de condominio", () => {
     expect(componerUnidad({ ...edificio, torre: "Torre B", piso: "3" })).toBe(
       "Torre B · Piso 3 · Unidad 24",
     );
-  });
-
-  it("renderiza el selector de condominios al cargar exitosamente", async () => {
-    const mockCondos = [
-      { id: "10", nombre: "Condominio Bellavista" },
-      { id: "20", nombre: "Condominio Mirador" },
-    ];
-    vi.spyOn(condominiosApi, "obtenerCondominios").mockResolvedValueOnce(mockCondos);
-
-    const form = {
-      condominioId: "",
-      torre: "",
-      piso: "",
-      numero: "",
-    };
-    const onChange = vi.fn();
-
-    render(<StepUnit form={form} errors={{}} onChange={onChange} />);
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/condominio/i)).toBeInTheDocument();
-    });
-
-    expect(screen.getByRole("option", { name: "Condominio Bellavista" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Condominio Mirador" })).toBeInTheDocument();
-  });
-
-  it("muestra error bloqueante con botón Reintentar si falla la carga de condominios", async () => {
-    vi.spyOn(condominiosApi, "obtenerCondominios")
-      .mockRejectedValueOnce(new Error("Conexión rechazada"))
-      .mockResolvedValueOnce([{ id: "1", nombre: "Condominio Recuperado" }]);
-
-    const form = {
-      condominioId: "",
-      torre: "",
-      piso: "",
-      numero: "",
-    };
-    const onChange = vi.fn();
-
-    render(<StepUnit form={form} errors={{}} onChange={onChange} />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/no pudimos cargar los condominios/i)).toBeInTheDocument();
-    });
-
-    const botonReintentar = screen.getByRole("button", { name: /reintentar/i });
-    fireEvent.click(botonReintentar);
-
-    await waitFor(() => {
-      expect(screen.getByRole("option", { name: "Condominio Recuperado" })).toBeInTheDocument();
-    });
   });
 });

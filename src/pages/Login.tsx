@@ -11,11 +11,7 @@ import {
 } from "../components/icons/Icons";
 import { useAuth } from "../hooks/useAuth";
 import { rutaPrincipalPorRol } from "../auth/sesion";
-import {
-  buildGoogleAuthorizeUrl,
-  checkCognitoReachability,
-  isCognitoConfigured,
-} from "../auth/cognitoAuth";
+import { iniciarLoginGoogle } from "../auth/iniciarLoginGoogle";
 
 interface FormState {
   email: string;
@@ -65,22 +61,7 @@ export default function Login() {
 
   async function handleGoogleLogin() {
     setIsConnectingGoogle(true);
-    try {
-      if (!isCognitoConfigured()) {
-        navigate("/auth/error?reason=config_missing");
-        return;
-      }
-      const isReachable = await checkCognitoReachability(2500);
-      if (!isReachable) {
-        navigate("/auth/error?reason=connection_failed");
-        return;
-      }
-      const authorizeUrl = await buildGoogleAuthorizeUrl();
-      window.location.assign(authorizeUrl);
-    } catch {
-      setIsConnectingGoogle(false);
-      navigate("/auth/error?reason=connection_failed");
-    }
+    await iniciarLoginGoogle(navigate);
   }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {

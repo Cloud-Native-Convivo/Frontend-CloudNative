@@ -1,84 +1,42 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import {
-  type Step,
-  type StepUnitForm,
-  type StepAccountForm,
-  type StepErrors,
-  validateUnit,
-  validateAccount,
-} from "../components/registro/types";
-import { StepIndicator } from "../components/registro/FormFields";
-import { StepUnit, StepAccount, StepReglamento } from "../components/registro/StepComponents";
+import { Link, Navigate, useNavigate } from "react-router";
+import { useAuth } from "../hooks/useAuth";
+import { rutaPrincipalPorRol } from "../auth/sesion";
+import { iniciarLoginGoogle } from "../auth/iniciarLoginGoogle";
+
+const PASOS = [
+  {
+    titulo: "Crea tu cuenta con Google",
+    detalle: "Ingresas con tu cuenta de Google, sin crear una contraseña nueva.",
+  },
+  {
+    titulo: "Indica tu condominio y unidad",
+    detalle: "Después de ingresar eliges tu condominio y escribes tu unidad.",
+  },
+  {
+    titulo: "La administración aprueba tu solicitud",
+    detalle: "Hasta entonces no tendrás acceso a los servicios de tu comunidad.",
+  },
+];
 
 export default function RegistroCuenta() {
-  const [step, setStep] = useState<Step>(1);
-  const [unitForm, setUnitForm] = useState<StepUnitForm>({
-    condominioId: "",
-    torre: "",
-    piso: "",
-    numero: "",
-  });
-  const [accountForm, setAccountForm] = useState<StepAccountForm>({
-    nombre: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-  });
-  const [accepted, setAccepted] = useState(false);
-  const [errors, setErrors] = useState<StepErrors>({});
-  const [reglamentoError, setReglamentoError] = useState("");
-  const [done, setDone] = useState(false);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [conectando, setConectando] = useState(false);
 
-  function handleUnit(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
-    setUnitForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-  }
-
-  function handleAccount(e: React.ChangeEvent<HTMLInputElement>) {
-    setAccountForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-  }
-
-  function goNext() {
-    if (step === 1) {
-      const e = validateUnit(unitForm);
-      setErrors(e);
-      if (!Object.keys(e).length) {
-        setErrors({});
-        setStep(2);
-      }
-    } else if (step === 2) {
-      const e = validateAccount(accountForm);
-      setErrors(e);
-      if (!Object.keys(e).length) {
-        setErrors({});
-        setStep(3);
-      }
-    } else {
-      if (!accepted) {
-        setReglamentoError("Debes aceptar el Reglamento Interno para continuar.");
-        return;
-      }
-      setDone(true);
-    }
-  }
-
-  if (done) {
+  if (user) {
+    const sinAsignacion = user.role === "residente" && !user.condominioId;
     return (
-      <div className="min-h-screen flex items-center justify-center bg-white p-6">
-        <div className="text-center max-w-narrow">
-          <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-5 text-2xl text-primary">
-            ✓
-          </div>
-          <h2 className="font-display text-text text-2xl mb-2">¡Cuenta creada!</h2>
-          <p className="text-muted text-sm leading-relaxed mb-6">
-            Tu solicitud está en revisión. El comité la aprobará en las próximas 24 horas hábiles.
-          </p>
-          <Link to="/login" className="btn btn-primary">
-            Ir al inicio de sesión
-          </Link>
-        </div>
-      </div>
+      <Navigate
+        to={sinAsignacion ? "/completar-registro" : rutaPrincipalPorRol(user.role)}
+        replace
+      />
     );
+  }
+
+  async function handleCrearCuenta() {
+    setConectando(true);
+    await iniciarLoginGoogle(navigate);
   }
 
   return (
@@ -93,26 +51,22 @@ export default function RegistroCuenta() {
             comunidad.
           </h1>
           <p className="text-white/60 text-base leading-relaxed">
-            En 3 pasos tu cuenta queda lista. El comité la aprueba en 24 horas.
+            Crear tu cuenta toma 3 pasos. La administración aprueba tu solicitud.
           </p>
         </div>
         <ul className="space-y-3">
-          {[
-            "Valida tu unidad en el edificio",
-            "Crea tu cuenta con correo y contraseña",
-            "Acepta el Reglamento Interno digitalmente",
-          ].map((t, i) => (
-            <li key={t} className="flex gap-3 items-start">
+          {PASOS.map((p, i) => (
+            <li key={p.titulo} className="flex gap-3 items-start">
               <div className="w-5 h-5 rounded-full bg-primary/25 text-primary text-xs font-bold flex items-center justify-center shrink-0 mt-1">
                 {i + 1}
               </div>
-              <span className="text-white/65 text-sm leading-snug">{t}</span>
+              <span className="text-white/65 text-sm leading-snug">{p.titulo}</span>
             </li>
           ))}
         </ul>
       </div>
 
-      {/* Form panel */}
+      {/* Action panel */}
       <div className="flex-1 flex items-center justify-center p-6 bg-white">
         <div className="w-full max-w-narrow">
           <div className="lg:hidden mb-6 text-center">
@@ -122,48 +76,29 @@ export default function RegistroCuenta() {
           <h2 className="font-display text-text text-3xl mb-1">Crear cuenta</h2>
           <p className="text-muted text-sm mb-6">Registro de residente</p>
 
-          <StepIndicator current={step} labels={["Unidad", "Cuenta", "Reglamento"]} />
+          <ol className="space-y-4 mb-8">
+            {PASOS.map((p, i) => (
+              <li key={p.titulo} className="flex gap-3 items-start">
+                <div className="w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {i + 1}
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-text">{p.titulo}</p>
+                  <p className="text-sm text-muted leading-snug">{p.detalle}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
 
-          {step === 1 && (
-            <StepUnit
-              form={unitForm}
-              errors={errors}
-              onChange={handleUnit}
-              onTipoChange={(condominioTipo) =>
-                setUnitForm((p) => ({ ...p, condominioTipo, torre: "", piso: "" }))
-              }
-            />
-          )}
-
-          {step === 2 && (
-            <StepAccount form={accountForm} errors={errors} onChange={handleAccount} />
-          )}
-
-          {step === 3 && (
-            <StepReglamento
-              accepted={accepted}
-              reglamentoError={reglamentoError}
-              onAcceptChange={(val) => {
-                setAccepted(val);
-                if (val) setReglamentoError("");
-              }}
-            />
-          )}
-
-          {/* Navigation */}
-          <div className="flex gap-3 mt-6">
-            {step > 1 && (
-              <button
-                onClick={() => setStep((s) => (s - 1) as Step)}
-                className="btn btn-secondary flex-1"
-              >
-                Atrás
-              </button>
-            )}
-            <button onClick={goNext} className="btn btn-primary flex-1">
-              {step === 3 ? "Crear cuenta" : "Continuar"}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleCrearCuenta}
+            disabled={conectando}
+            aria-busy={conectando}
+            className="btn btn-primary w-full"
+          >
+            {conectando ? "Conectando con Google…" : "Crear cuenta con Google"}
+          </button>
 
           <p className="mt-6 text-center text-sm text-muted">
             ¿Ya tienes cuenta?{" "}
